@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Catalyst Analysis App</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+/* ── Reset & base ─────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #F7F8FA;
+  --panel:     #FFFFFF;
+  --border:    #E2E6EC;
+  --text:      #1A1D23;
+  --muted:     #6B7280;
+  --accent:    #2563EB;
+  --accent-dk: #1D4ED8;
+  --green:     #059669;
+  --green-dk:  #047857;
+  --orange:    #D97706;
+  --orange-dk: #B45309;
+  --red:       #DC2626;
+  --radius:    8px;
+  --shadow:    0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.04);
+  --font:      'Inter', system-ui, -apple-system, sans-serif;
+}
+
+body {
+  font-family: var(--font);
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Header ──────────────────────────────────────────────── */
+header {
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  padding: 0 24px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  box-shadow: var(--shadow);
+}
+header .logo { font-size: 20px; }
+header h1 { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+header .sub { font-size: 12px; color: var(--muted); margin-left: 4px; }
+
+/* ── Layout ──────────────────────────────────────────────── */
+.layout {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  height: calc(100vh - 52px);
+}
+
+/* ── Sidebar ─────────────────────────────────────────────── */
+.sidebar {
+  width: 240px;
+  min-width: 240px;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.section-title {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+/* Dropzone */
+.dropzone {
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 16px 10px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color .2s, background .2s;
+  color: var(--muted);
+  line-height: 1.6;
+  font-size: 12px;
+}
+.dropzone:hover, .dropzone.drag {
+  border-color: var(--accent);
+  background: #EFF6FF;
+  color: var(--accent);
+}
+.dropzone .icon { font-size: 24px; display: block; margin-bottom: 4px; }
+#fileInput { display: none; }
+
+/* Status pill */
+.status {
+  font-size: 11.5px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  line-height: 1.4;
+  min-height: 32px;
+}
+.status.ok  { background: #ECFDF5; border-color: #6EE7B7; color: #065F46; }
+.status.err { background: #FEF2F2; border-color: #FCA5A5; color: #991B1B; }
+
+/* Select */
+select {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+  font-family: var(--font);
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 30px;
+}
+select:focus { outline: none; border-color: var(--accent); }
+select:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Field rows */
+.field-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.field label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.field input[type="number"] {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+  font-family: var(--font);
+}
+.field input:focus { outline: none; border-color: var(--accent); }
+
+/* Buttons */
+.btn {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  border: none;
+  font-size: 13px;
+  font-family: var(--font);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background .15s, transform .1s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.btn:active { transform: scale(.98); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn-primary  { background: var(--accent);    color: #fff; }
+.btn-primary:hover:not(:disabled)  { background: var(--accent-dk); }
+.btn-green    { background: var(--green);     color: #fff; }
+.btn-green:hover:not(:disabled)    { background: var(--green-dk); }
+.btn-orange   { background: var(--orange);    color: #fff; }
+.btn-orange:hover:not(:disabled)   { background: var(--orange-dk); }
+.btn-outline  { background: var(--panel); color: var(--accent);
+                border: 1px solid var(--accent); }
+.btn-outline:hover:not(:disabled)  { background: #EFF6FF; }
+
+hr.divider { border: none; border-top: 1px solid var(--border); }
+
+/* Metric cards */
+.metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.metric {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  text-align: center;
+}
+.metric .val { font-size: 14px; font-weight: 600; color: var(--text); }
+.metric .lbl { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+/* ── Main content ─────────────────────────────────────────── */
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.chart-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.chart-box {
+  flex: 1;
+  padding: 12px 16px 8px;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border);
+  min-height: 0;
+}
+.chart-box:last-child { border-bottom: none; }
+
+.chart-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}
+
+.chart-wrap {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+canvas { width: 100% !important; height: 100% !important; }
+
+/* ── Results table ────────────────────────────────────────── */
+.results-panel {
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  max-height: 180px;
+  overflow-y: auto;
+}
+.results-panel table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.results-panel th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  padding: 7px 12px;
+  text-align: left;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.results-panel td {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.results-panel tr:last-child td { border-bottom: none; }
+.results-panel tr:hover td { background: var(--bg); }
+
+/* ── Toast ───────────────────────────────────────────────── */
+.toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: #1A1D23;
+  color: #fff;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  box-shadow: 0 4px 12px rgba(0,0,0,.2);
+  transform: translateY(60px);
+  opacity: 0;
+  transition: all .3s;
+  z-index: 999;
+  pointer-events: none;
+}
+.toast.show { transform: translateY(0); opacity: 1; }
+
+/* ── Empty state ─────────────────────────────────────────── */
+.empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  gap: 10px;
+}
+.empty .big-icon { font-size: 48px; opacity: .3; }
+.empty p { font-size: 13px; }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="logo">⚗️</span>
+  <h1>Catalyst Analysis</h1>
+  <span class="sub">— Upload · Analyse · Export</span>
+</header>
+
+<div class="layout">
+
+  <!-- ── SIDEBAR ─────────────────────────────────────────── -->
+  <aside class="sidebar">
+
+    <div>
+      <div class="section-title">Files</div>
+      <div class="dropzone" id="dropzone"
+           onclick="document.getElementById('fileInput').click()"
+           ondragover="event.preventDefault();this.classList.add('drag')"
+           ondragleave="this.classList.remove('drag')"
+           ondrop="handleDrop(event)">
+        <span class="icon">📂</span>
+        Drop .txt files here<br>or click to browse
+      </div>
+      <input type="file" id="fileInput" multiple accept=".txt" onchange="handleFiles(this.files)">
+    </div>
+
+    <div id="statusEl" class="status">No files loaded</div>
+
+    <hr class="divider">
+
+    <div>
+      <div class="section-title">Select Catalyst</div>
+      <select id="dropdown" disabled onchange="onDropdownChange()">
+        <option value="">— upload files first —</option>
+      </select>
+    </div>
+
+    <hr class="divider">
+
+    <div>
+      <div class="section-title">Axis Limits <span style="font-size:10px;font-weight:400;color:var(--muted)">(0 = auto)</span></div>
+      <div class="field-grid">
+        <div class="field"><label>X Min</label><input type="number" id="xmin" value="0" step="any"></div>
+        <div class="field"><label>X Max</label><input type="number" id="xmax" value="0" step="any"></div>
+        <div class="field"><label>Y Min</label><input type="number" id="ymin" value="0" step="any"></div>
+        <div class="field"><label>Y Max</label><input type="number" id="ymax" value="0" step="any"></div>
+        <div class="field"><label>X Tick Step</label><input type="number" id="xtick" value="0" step="any" min="0"></div>
+        <div class="field"><label>Y Tick Step</label><input type="number" id="ytick" value="0" step="any" min="0"></div>
+      </div>
+      <br>
+      <button class="btn btn-outline" onclick="applyLimits()">Apply Axis Limits</button>
+    </div>
+
+    <hr class="divider">
+
+    <div>
+      <div class="section-title">Linear Region</div>
+      <div class="field-grid">
+        <div class="field"><label>Start Index</label><input type="number" id="linStart" value="0" min="0"></div>
+        <div class="field"><label>End Index</label><input type="number" id="linEnd" value="0" min="0"></div>
+      </div>
+      <br>
+      <button class="btn btn-orange" id="btnManual" onclick="applyManual()" disabled>Apply Manual Region</button>
+    </div>
+
+    <hr class="divider">
+
+    <div>
+      <div class="section-title">Analysis</div>
+      <div class="field">
+        <label>Catalyst Weight (mg)</label>
+        <input type="number" id="catWeight" value="0" step="any" min="0">
+      </div>
+      <br>
+      <div class="metrics" id="metricsBox" style="display:none">
+        <div class="metric"><div class="val" id="mSlope">—</div><div class="lbl">Slope (linear)</div></div>
+        <div class="metric"><div class="val" id="mR2">—</div><div class="lbl">R² (linear)</div></div>
+        <div class="metric"><div class="val" id="mAct">—</div><div class="lbl">Activity</div></div>
+        <div class="metric"><div class="val" id="mPts">—</div><div class="lbl">Region pts</div></div>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <button class="btn btn-primary" id="btnGen" onclick="generate()" disabled>▶ Generate Graphs</button>
+
+    <hr class="divider">
+
+    <div class="section-title">Export</div>
+    <button class="btn btn-green" id="btnExpCSV"  onclick="exportCSV()"     disabled>⬇ Download CSV</button>
+    <br>
+    <button class="btn btn-green" id="btnExpComb" onclick="exportCombined()" disabled>⬇ Combined Graph PNG</button>
+    <br>
+    <button class="btn btn-green" id="btnExpSing" onclick="exportSingle()"  disabled>⬇ Single Graph PNG</button>
+
+  </aside>
+
+  <!-- ── MAIN ──────────────────────────────────────────────── -->
+  <div class="main">
+    <div class="chart-panel" id="chartPanel">
+      <div class="empty" id="emptyState">
+        <span class="big-icon">📈</span>
+        <p>Upload .txt files and click <strong>Generate Graphs</strong></p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let files = [], allData = [], allTime = [], catalystNames = [], fitData = [];
+let combinedChart = null, singleChart = null;
+
+const COLORS = [
+  '#2563EB','#DC2626','#059669','#D97706',
+  '#7C3AED','#0891B2','#BE185D','#65A30D'
+];
+
+// ── File handling ──────────────────────────────────────────────────────────
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('dropzone').classList.remove('drag');
+  handleFiles(e.dataTransfer.files);
+}
+
+function handleFiles(fl) {
+  if (!fl || !fl.length) return;
+  files = Array.from(fl).filter(f => f.name.endsWith('.txt'));
+  if (!files.length) { setStatus('Only .txt files are supported.', 'err'); return; }
+  catalystNames = files.map(f => f.name.replace(/\.txt$/i, ''));
+  setStatus(`${files.length} file(s) ready. Click Generate Graphs.`, 'ok');
+  document.getElementById('btnGen').disabled = false;
+}
+
+function setStatus(msg, cls = '') {
+  const el = document.getElementById('statusEl');
+  el.textContent = msg;
+  el.className = 'status' + (cls ? ' ' + cls : '');
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+// ── Math helpers ──────────────────────────────────────────────────────────
+function polyfit1(x, y) {
+  const n = x.length;
+  let sx=0, sy=0, sxy=0, sx2=0;
+  for (let i=0; i<n; i++) { sx+=x[i]; sy+=y[i]; sxy+=x[i]*y[i]; sx2+=x[i]*x[i]; }
+  const d = (n*sx2 - sx*sx) || 1e-300;
+  const m = (n*sxy - sx*sy) / d;
+  const b = (sy - m*sx) / n;
+  return [m, b];
+}
+
+function polyval(p, x) { return x.map(xi => p[0]*xi + p[1]); }
+
+function r2(y, yfit) {
+  const mean = y.reduce((a,b)=>a+b,0) / y.length;
+  const ss_tot = y.reduce((a,b,i)=>a+(b-mean)**2, 0) || 1e-300;
+  const ss_res = y.reduce((a,b,i)=>a+(b-yfit[i])**2, 0);
+  return 1 - ss_res/ss_tot;
+}
+
+function parseFile(text) {
+  const data = [];
+  const re = /^\d+\.\s+([-+]?\d*\.?\d+)$/;
+  for (const line of text.split('\n')) {
+    const m = line.trim().match(re);
+    if (m) data.push(parseFloat(m[1]));
+  }
+  return data;
+}
+
+// ── Auto linear region ─────────────────────────────────────────────────────
+function autoLinear(time, data) {
+  const n = data.length;
+  const minW = Math.max(2, Math.round(0.2 * n));
+  let bestR2 = -Infinity, bs = 0, be = n-1;
+  for (let s=0; s<n-minW; s++) {
+    for (let e=s+minW; e<n; e++) {
+      const xs = time.slice(s, e+1), ys = data.slice(s, e+1);
+      const p = polyfit1(xs, ys);
+      const rv = r2(ys, polyval(p, xs));
+      if (rv > bestR2) { bestR2=rv; bs=s; be=e; }
+    }
+  }
+  return [bs, be];
+}
+
+// ── Compute 3-region fit ───────────────────────────────────────────────────
+function computeRegions(time, data, s, e) {
+  const n = data.length;
+  function seg(from, to) {
+    const xs = time.slice(from, to+1), ys = data.slice(from, to+1);
+    const p = polyfit1(xs, ys);
+    return { x: xs, y: ys, yfit: polyval(p, xs), p, r2: r2(ys, polyval(p, xs)) };
+  }
+  const r1 = seg(0, s);
+  const r2o = seg(s, e);
+  const r3 = seg(e, n-1);
+  const cw = parseFloat(document.getElementById('catWeight').value) || 0;
+  const activity = cw > 0 ? Math.abs(r2o.p[0]) / cw : NaN;
+  return { r1, r2: r2o, r3, s, e, activity };
+}
+
+// ── Pixels per tick (Excel-style compression) ─────────────────────────────
+const PX_PER_X_TICK = 60;  // physical pixels each X tick occupies
+const PX_PER_Y_TICK = 40;  // physical pixels each Y tick occupies
+
+function getAxisValues() {
+  return {
+    xmin:  parseFloat(document.getElementById('xmin').value)  || 0,
+    xmax:  parseFloat(document.getElementById('xmax').value)  || 0,
+    ymin:  parseFloat(document.getElementById('ymin').value)  || 0,
+    ymax:  parseFloat(document.getElementById('ymax').value)  || 0,
+    xtick: parseFloat(document.getElementById('xtick').value) || 0,
+    ytick: parseFloat(document.getElementById('ytick').value) || 0,
+  };
+}
+
+function resizeChartBoxes() {
+  if (!allData.length) return;
+  const { xmin, xmax, ymin, ymax, xtick, ytick } = getAxisValues();
+
+  const allX = allTime.flat(), allY = allData.flat();
+  const dxMin = Math.min(...allX), dxMax = Math.max(...allX);
+  const dyMin = Math.min(...allY), dyMax = Math.max(...allY);
+
+  const exMin = (xmax !== 0 || xmin !== 0) ? xmin : dxMin;
+  const exMax = (xmax !== 0 || xmin !== 0) ? xmax : dxMax;
+  const eyMin = (ymax !== 0 || ymin !== 0) ? ymin : dyMin;
+  const eyMax = (ymax !== 0 || ymin !== 0) ? ymax : dyMax;
+
+  // How many ticks fit?
+  const xTicks = xtick > 0 ? Math.floor((exMax - exMin) / xtick) + 1 : null;
+  const yTicks = ytick > 0 ? Math.floor((eyMax - eyMin) / ytick) + 1 : null;
+
+  // Compute canvas sizes
+  const canvasW = xTicks ? xTicks * PX_PER_X_TICK + 80  : null;  // 80 = y-axis margin
+  const canvasH = yTicks ? yTicks * PX_PER_Y_TICK + 60  : null;  // 60 = x-axis margin
+
+  // Apply to both chart boxes
+  ['combinedCanvas','singleCanvas'].forEach(id => {
+    const canvas = document.getElementById(id);
+    if (!canvas) return;
+    const wrap = canvas.parentElement;
+    if (canvasW) { wrap.style.width  = canvasW  + 'px'; wrap.style.overflowX = 'auto'; }
+    else         { wrap.style.width  = '100%'; }
+    if (canvasH) { wrap.style.height = canvasH + 'px'; }
+    else         { wrap.style.height = '100%'; }
+  });
+
+  // Make chart boxes scrollable when content is wider
+  ['combinedCanvas','singleCanvas'].forEach(id => {
+    const canvas = document.getElementById(id);
+    if (canvas) canvas.parentElement.parentElement.style.overflowX = 'auto';
+  });
+}
+
+function buildScaleConfig(label, isX) {
+  const { xmin, xmax, ymin, ymax, xtick, ytick } = getAxisValues();
+  const allX = allTime.flat(), allY = allData.flat();
+  const dxMin = Math.min(...allX), dxMax = Math.max(...allX);
+  const dyMin = Math.min(...allY), dyMax = Math.max(...allY);
+
+  const xSet = xmax !== 0 || xmin !== 0;
+  const ySet = ymax !== 0 || ymin !== 0;
+
+  const tick  = isX ? xtick : ytick;
+  const eMin  = isX ? (xSet ? xmin : dxMin) : (ySet ? ymin : dyMin);
+  const eMax  = isX ? (xSet ? xmax : dxMax) : (ySet ? ymax : dyMax);
+  const isSet = isX ? xSet : ySet;
+
+  const scale = {
+    type: 'linear',
+    title: { display: true, text: label, font: { size: 11 }, color: '#6B7280' },
+    grid:  { color: '#F1F3F5' },
+    border:{ color: '#E2E6EC' },
+  };
+
+  if (tick > 0) {
+    const n = Math.floor((eMax - eMin) / tick);
+    scale.min = eMin;
+    scale.max = eMin + n * tick;
+    scale.ticks = { stepSize: tick, font: { size: 10 }, color: '#6B7280', maxTicksLimit: 200 };
+  } else if (isSet) {
+    scale.min = eMin;
+    scale.max = eMax;
+    scale.ticks = { font: { size: 10 }, color: '#6B7280' };
+  } else {
+    scale.ticks = { font: { size: 10 }, color: '#6B7280' };
+  }
+
+  return scale;
+}
+
+function applyLimits() {
+  resizeChartBoxes();
+  [combinedChart, singleChart].forEach(chart => {
+    if (!chart) return;
+    const isX = true;
+    chart.options.scales.x = buildScaleConfig('Time (s)', true);
+    chart.options.scales.y = buildScaleConfig('Weight', false);
+    chart.options.responsive = false;
+    chart.update('none');
+  });
+}
+
+function applyAxisToChart(chart) {
+  resizeChartBoxes();
+  chart.options.scales.x = buildScaleConfig('Time (s)', true);
+  chart.options.scales.y = buildScaleConfig('Weight', false);
+  chart.options.responsive = false;
+  chart.update('none');
+}
+
+// ── Chart options factory ──────────────────────────────────────────────────
+function chartOpts(xLabel, yLabel) {
+  return {
+    animation: false,
+    responsive: false,
+    maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { labels: { font: { size: 11 }, boxWidth: 14, padding: 10 } },
+      tooltip: { bodyFont: { size: 11 }, titleFont: { size: 11 } }
+    },
+    scales: {
+      x: buildScaleConfig(xLabel, true),
+      y: buildScaleConfig(yLabel, false),
+    }
+  };
+}
+
+// ── Generate ───────────────────────────────────────────────────────────────
+async function generate() {
+  if (!files.length) return;
+  setStatus('Processing…', '');
+  document.getElementById('btnGen').disabled = true;
+
+  // Build DOM
+  document.getElementById('chartPanel').innerHTML = `
+    <div class="chart-box" style="flex:1">
+      <div class="chart-label">Combined Comparison Plot</div>
+      <div class="chart-wrap"><canvas id="combinedCanvas"></canvas></div>
+    </div>
+    <div class="chart-box" style="flex:1">
+      <div class="chart-label" id="singleLabel">Single Plot</div>
+      <div class="chart-wrap"><canvas id="singleCanvas"></canvas></div>
+    </div>
+    <div class="results-panel">
+      <table id="resultsTable"><thead><tr>
+        <th>Catalyst</th><th>Start</th><th>End</th>
+        <th>Slope 1</th><th>Slope 2 (main)</th><th>Slope 3</th>
+        <th>R² 1</th><th>R² 2</th><th>R² 3</th><th>Activity</th>
+      </tr></thead><tbody id="resultsBody"></tbody></table>
+    </div>`;
+
+  allData = []; allTime = []; fitData = [];
+
+  for (let k = 0; k < files.length; k++) {
+    const text = await files[k].text();
+    const data = parseFile(text);
+    if (!data.length) { setStatus(`No data found in ${catalystNames[k]}.`, 'err'); continue; }
+    const time = data.map((_, i) => i);
+    const [bs, be] = autoLinear(time, data);
+    const fd = computeRegions(time, data, bs, be);
+    allData.push(data); allTime.push(time); fitData.push(fd);
+  }
+
+  // Combined chart
+  if (combinedChart) combinedChart.destroy();
+  combinedChart = new Chart(document.getElementById('combinedCanvas'), {
+    type: 'line',
+    data: {
+      datasets: allData.map((d, k) => ({
+        label: catalystNames[k],
+        data: d.map((y, i) => ({ x: i, y })),
+        borderColor: COLORS[k % COLORS.length],
+        borderWidth: 2, pointRadius: 0, tension: 0
+      }))
+    },
+    options: chartOpts('Time (s)', 'Weight')
+  });
+
+  // Dropdown
+  const dd = document.getElementById('dropdown');
+  dd.innerHTML = catalystNames.map((n, i) => `<option value="${i}">${n}</option>`).join('');
+  dd.disabled = false;
+
+  // Show first single
+  buildSingle(0);
+  populateTable();
+  resizeChartBoxes();
+  applyLimits();
+
+  // Enable controls
+  document.getElementById('btnGen').disabled = false;
+  document.getElementById('btnManual').disabled = false;
+  document.getElementById('btnExpCSV').disabled = false;
+  document.getElementById('btnExpComb').disabled = false;
+  document.getElementById('btnExpSing').disabled = false;
+  setStatus(`${fitData.length} catalyst(s) analysed ✓`, 'ok');
+}
+
+// ── Build single chart ─────────────────────────────────────────────────────
+function buildSingle(idx) {
+  const fd = fitData[idx];
+  document.getElementById('linStart').value = fd.s;
+  document.getElementById('linEnd').value   = fd.e;
+  document.getElementById('singleLabel').textContent =
+    `${catalystNames[idx]}  |  Activity: ${isNaN(fd.activity) ? 'N/A' : fd.activity.toFixed(6)}`;
+  updateMetrics(idx);
+
+  if (singleChart) singleChart.destroy();
+  singleChart = new Chart(document.getElementById('singleCanvas'), {
+    type: 'line',
+    data: {
+      datasets: [
+        { label: 'Original data',
+          data: allData[idx].map((y,i) => ({x:i,y})),
+          borderColor: '#1A1D23', borderWidth: 2, pointRadius: 0, tension: 0 },
+        { label: `Before linear  slope=${fd.r1.p[0].toFixed(4)}  R²=${fd.r1.r2.toFixed(4)}`,
+          data: fd.r1.x.map((x,i) => ({x, y: fd.r1.yfit[i]})),
+          borderColor: '#DC2626', borderWidth: 2, borderDash: [6,3], pointRadius: 0, tension: 0 },
+        { label: `Main linear  slope=${fd.r2.p[0].toFixed(4)}  R²=${fd.r2.r2.toFixed(4)}`,
+          data: fd.r2.x.map((x,i) => ({x, y: fd.r2.yfit[i]})),
+          borderColor: '#059669', borderWidth: 2.5, borderDash: [6,3], pointRadius: 0, tension: 0 },
+        { label: `After linear  slope=${fd.r3.p[0].toFixed(4)}  R²=${fd.r3.r2.toFixed(4)}`,
+          data: fd.r3.x.map((x,i) => ({x, y: fd.r3.yfit[i]})),
+          borderColor: '#2563EB', borderWidth: 2, borderDash: [6,3], pointRadius: 0, tension: 0 },
+      ]
+    },
+    options: chartOpts('Time (s)', 'Weight')
+  });
+  applyAxisToChart(singleChart);
+}
+
+function updateMetrics(idx) {
+  const fd = fitData[idx];
+  document.getElementById('mSlope').textContent = fd.r2.p[0].toFixed(4);
+  document.getElementById('mR2').textContent    = fd.r2.r2.toFixed(4);
+  document.getElementById('mAct').textContent   = isNaN(fd.activity) ? 'N/A' : fd.activity.toFixed(5);
+  document.getElementById('mPts').textContent   = fd.e - fd.s + 1;
+  document.getElementById('metricsBox').style.display = 'grid';
+}
+
+function onDropdownChange() {
+  const idx = parseInt(document.getElementById('dropdown').value);
+  if (isNaN(idx) || !fitData[idx]) return;
+  buildSingle(idx);
+  applyAxisToChart(singleChart);
+}
+
+// ── Manual region ──────────────────────────────────────────────────────────
+function applyManual() {
+  const idx = parseInt(document.getElementById('dropdown').value);
+  const s   = parseInt(document.getElementById('linStart').value);
+  const e   = parseInt(document.getElementById('linEnd').value);
+  const n   = allData[idx].length;
+  if (s < 0 || e >= n || e <= s) { toast('Invalid start/end values.'); return; }
+  fitData[idx] = computeRegions(allTime[idx], allData[idx], s, e);
+  buildSingle(idx);
+  populateTable();
+  applyAxisToChart(singleChart);
+  toast('Manual region applied ✓');
+}
+
+// ── Results table ──────────────────────────────────────────────────────────
+function populateTable() {
+  const tbody = document.getElementById('resultsBody');
+  if (!tbody) return;
+  tbody.innerHTML = fitData.map((fd, k) => `
+    <tr>
+      <td><strong>${catalystNames[k]}</strong></td>
+      <td>${fd.s}</td><td>${fd.e}</td>
+      <td>${fd.r1.p[0].toFixed(5)}</td>
+      <td>${fd.r2.p[0].toFixed(5)}</td>
+      <td>${fd.r3.p[0].toFixed(5)}</td>
+      <td>${fd.r1.r2.toFixed(4)}</td>
+      <td>${fd.r2.r2.toFixed(4)}</td>
+      <td>${fd.r3.r2.toFixed(4)}</td>
+      <td>${isNaN(fd.activity) ? '—' : fd.activity.toFixed(6)}</td>
+    </tr>`).join('');
+}
+
+// ── Export CSV ─────────────────────────────────────────────────────────────
+function exportCSV() {
+  let csv = 'Catalyst,StartPoint,EndPoint,Slope1,Slope2,Slope3,R2_1,R2_2,R2_3,Activity\n';
+  fitData.forEach((fd, k) => {
+    csv += [
+      catalystNames[k], fd.s, fd.e,
+      fd.r1.p[0].toFixed(6), fd.r2.p[0].toFixed(6), fd.r3.p[0].toFixed(6),
+      fd.r1.r2.toFixed(6),   fd.r2.r2.toFixed(6),   fd.r3.r2.toFixed(6),
+      isNaN(fd.activity) ? '' : fd.activity.toFixed(6)
+    ].join(',') + '\n';
+  });
+  dl('AnalysisResults.csv', 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv));
+  toast('CSV downloaded ✓');
+}
+
+function exportCombined() {
+  if (!combinedChart) return;
+  dl('CombinedGraph.png', combinedChart.toBase64Image('image/png', 1));
+  toast('Combined graph downloaded ✓');
+}
+
+function exportSingle() {
+  if (!singleChart) return;
+  const idx  = parseInt(document.getElementById('dropdown').value) || 0;
+  dl(`${catalystNames[idx]}.png`, singleChart.toBase64Image('image/png', 1));
+  toast('Single graph downloaded ✓');
+}
+
+function dl(name, href) {
+  const a = document.createElement('a');
+  a.href = href; a.download = name; a.click();
+}
+</script>
+</body>
+</html>
